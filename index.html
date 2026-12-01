@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>List do Świętego Mikołaja</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Mountains+of+Christmas:wght@700&display=swap" rel="stylesheet">
+<style>
+  /* ====== USTAWIENIA DO DOSTROJENIA ======
+     Pozycja i rozmiar "klikalnego" bonu na obrazku sceny (w % szerokości/wysokości obrazka) */
+  :root{
+    --bon-x: 60.7%;      /* środek widocznego bonu w kieszeni - poziomo */
+    --bon-y: 64.8%;      /* środek widocznego bonu w kieszeni - pionowo */
+    --bon-w: 7.8%;       /* szerokość klikalnego obszaru względem szerokości sceny */
+    --bon-rot: -28deg;   /* nachylenie bonu w kieszeni na obrazku sceny (ujemne = przeciwnie do wskazówek) */
+    --spot-ratio: 0.58;  /* proporcje widocznej części – teraz pionowe (wysokość > szerokość) */
+
+    --arrow-x: 49%;      /* lewy górny róg strzałki */
+    --arrow-y: 69%;
+
+    /* Kadr grafiki bonu (obszar samej karty w pliku bon.png, w pikselach 1920x1080) */
+    --crop-x: 180; --crop-y: 70; --crop-w: 1560; --crop-h: 940;
+    --img-w: 1920; --img-h: 1080;
+
+    --gold: #ffd36b;
+    --bg1: #2a1a12; --bg2: #0e0806;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    min-height:100%;
+    background: radial-gradient(ellipse at 50% 30%, var(--bg1), var(--bg2) 75%);
+    color:#f6e9d6;
+    font-family: "Caveat", "Segoe Script", cursive;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    padding: 16px 12px 24px;
+    overflow-x:hidden;
+  }
+  h1{
+    font-family:"Mountains of Christmas", Georgia, serif;
+    font-size: clamp(26px, 4.2vw, 48px);
+    margin: 4px 0 14px; text-align:center;
+    text-shadow: 0 2px 18px rgba(255,190,90,.35);
+  }
+
+  /* ---------- scena ---------- */
+  .stage{
+    position:relative;
+    width:min(100%, 1376px);
+    aspect-ratio: 1376 / 768;
+    container-type: inline-size;
+    border-radius: 18px;
+    overflow:hidden;
+    box-shadow: 0 25px 70px rgba(0,0,0,.6), 0 0 0 1px rgba(255,220,160,.15);
+    background:#3a2418;
+  }
+  .scene{position:absolute; inset:0; width:100%; height:100%; display:block; user-select:none; -webkit-user-drag:none}
+  .missing{
+    position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+    text-align:center; padding:24px; font-size:max(16px,2.4cqw); line-height:1.3;
+  }
+
+  /* ---------- klikalny bon na scenie ---------- */
+  .spot{
+    position:absolute;
+    left:var(--bon-x); top:var(--bon-y);
+    width:var(--bon-w);
+    aspect-ratio: var(--spot-ratio);
+    transform: translate(-50%,-50%) rotate(var(--bon-rot));
+    background:none; border:0; padding:0; margin:0;
+    cursor:pointer; border-radius:6px;
+    z-index:3;
+  }
+  .spot:focus-visible{outline:none}
+
+  /* ---------- strzałka ---------- */
+  .arrow{
+    position:absolute; left:var(--arrow-x); top:var(--arrow-y);
+    width:11cqw; z-index:4; pointer-events:none;
+    filter: drop-shadow(0 2px 6px rgba(0,0,0,.7));
+    animation: bob 1.4s ease-in-out infinite;
+    transition: opacity .4s;
+  }
+  .arrow svg{display:block; width:100%; height:auto; overflow:visible}
+  .arrow span{
+    position:absolute; left:-2%; bottom:-24%;
+    font-size:max(15px, 2.8cqw); color:var(--gold); white-space:nowrap; transform:rotate(-6deg);
+    text-shadow:0 2px 8px #000;
+  }
+  @keyframes bob{
+    0%,100%{transform:translate(0,0)}
+    50%{transform:translate(1cqw,-1cqw)}
+  }
+  body.opened .arrow{opacity:0}
+
+  .hint{margin:14px 0 0; font-size:clamp(18px,2.4vw,26px); opacity:.85; text-align:center}
+
+  /* ---------- nakładka + latający bon ---------- */
+  #overlay{
+    position:fixed; inset:0; z-index:30;
+    background:rgba(10,6,4,.8);
+    backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+    opacity:0; pointer-events:none; transition:opacity .45s ease;
+  }
+  #overlay.open{opacity:1; pointer-events:auto}
+
+  .bon{
+    position:relative; overflow:hidden;
+    aspect-ratio: calc(var(--crop-w) / var(--crop-h));
+  }
+  .bon img{
+    position:absolute; max-width:none; user-select:none; -webkit-user-drag:none;
+    width:  calc(var(--img-w) / var(--crop-w) * 100%);
+    left:   calc(var(--crop-x) / var(--crop-w) * -100%);
+    top:    calc(var(--crop-y) / var(--crop-h) * -100%);
+    height: auto;
+  }
+  #flyer{
+    position:fixed; z-index:40; display:none;
+    filter: drop-shadow(0 18px 30px rgba(0,0,0,.55));
+    transform-origin:50% 50%;
+    will-change: transform, clip-path;
+  }
+
+  #caption{
+    position:fixed; z-index:41; left:0; right:0; bottom:max(14px, 4vh);
+    text-align:center; display:none; flex-direction:column; align-items:center; gap:10px;
+    opacity:0; transform:translateY(12px); transition: opacity .5s, transform .5s;
+  }
+  #caption.show{opacity:1; transform:none}
+  #caption h2{
+    margin:0; font-family:"Mountains of Christmas", Georgia, serif;
+    font-size:clamp(24px,4vw,40px); color:var(--gold);
+    text-shadow:0 2px 14px rgba(0,0,0,.7);
+  }
+  #close{
+    font:inherit; font-size:22px; color:#2a1a12; background:var(--gold);
+    border:0; border-radius:999px; padding:6px 26px; cursor:pointer;
+    box-shadow:0 6px 18px rgba(0,0,0,.45); transition: transform .15s;
+  }
+  #close:hover{transform:scale(1.06)}
+
+  canvas.fx{position:fixed; inset:0; width:100%; height:100%; pointer-events:none}
+  #snow{z-index:5}
+  #confetti{z-index:45}
+
+  @media (prefers-reduced-motion: reduce){
+    .arrow{animation:none}
+  }
+</style>
+</head>
+<body>
+
+<canvas id="snow" class="fx"></canvas>
+
+<h1>🎄 List do Świętego Mikołaja 🎄</h1>
+
+<div class="stage" id="stage">
+  <img class="scene" id="scene" src="scena.png" alt="List do Świętego Mikołaja, czarna bluza, koszulka i bon wystający z kieszeni bluzy">
+  <div class="missing" id="missing">Brakuje pliku <b>scena.png</b> – wrzuć go do tego samego folderu co ten plik HTML.</div>
+
+  <button class="spot" id="spot" aria-label="Otwórz bon z kieszeni bluzy"></button>
+
+  <div class="arrow" aria-hidden="true">
+    <svg viewBox="0 0 120 100" fill="none" stroke="#ffd36b" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M10 92 C 18 44, 56 22, 100 18"/>
+      <path d="M100 18 L82 6 M100 18 L85 36"/>
+    </svg>
+    <span>Kliknij!</span>
+  </div>
+</div>
+
+<p class="hint">Coś wystaje z kieszeni bluzy… 🎁</p>
+
+<div id="overlay"></div>
+
+<div id="flyer" class="bon" aria-hidden="true">
+  <img src="bon.png" alt="Bon na 4-dniowy wyjazd z przyjaciółmi w ferie">
+</div>
+
+<div id="caption">
+  <img src="emoji.png" height="200">
+  <button id="close">Zamknij</button>
+</div>
+
+<canvas id="confetti" class="fx"></canvas>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const spot = $('spot'), flyer = $('flyer'), overlay = $('overlay'),
+        caption = $('caption'), closeBtn = $('close');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const css = n => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(n));
+  const ASPECT = () => css('--crop-w') / css('--crop-h');
+  const ROT = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bon-rot'));
+
+  // brak obrazka sceny -> komunikat
+  $('scene').addEventListener('error', () => { $('scene').style.display='none'; $('missing').style.display='flex'; });
+
+  let isOpen = false, busy = false;
+
+  /* ----- geometria końcowa (bon na środku ekranu) ----- */
+  function finalBox(){
+    const a = ASPECT();
+    const W = Math.min(innerWidth * 0.9, 850, innerHeight * 0.66 * a);
+    const H = W / a;
+    return { W, H, left:(innerWidth - W)/2, top:(innerHeight - H)/2 - Math.min(30, innerHeight*0.04) };
+  }
+  function layoutFlyer(){
+    const b = finalBox();
+    Object.assign(flyer.style, { width:b.W+'px', left:b.left+'px', top:b.top+'px' });
+    return b;
+  }
+
+  /* ----- klatki animacji: z kieszeni -> na środek ----- */
+  function frames(b){
+    const r = spot.getBoundingClientRect();
+    const sx = r.left + r.width/2, sy = r.top + r.height/2;
+    const sw = spot.offsetWidth, sh = spot.offsetHeight;
+    const s = sw / b.W;
+    const dx = sx - (b.left + b.W/2), dy = sy - (b.top + b.H/2);
+    const rot = ROT(), rad = rot * Math.PI/180;
+    const lift = sh * 0.75;
+    const ux = Math.sin(rad) * lift, uy = -Math.cos(rad) * lift;
+    return [
+      { transform:`translate(${dx}px,${dy}px) scale(${s}) rotate(${rot}deg)`,
+        clipPath:'inset(0 0 42% 0)', offset:0, easing:'cubic-bezier(.3,.7,.4,1)' },
+      { transform:`translate(${dx+ux}px,${dy+uy}px) scale(${s*1.12}) rotate(${rot*0.8}deg)`,
+        clipPath:'inset(0 0 0% 0)', offset:.3, easing:'cubic-bezier(.34,1.3,.5,1)' },
+      { transform:'translate(0,0) scale(1) rotate(0deg)', clipPath:'inset(0 0 0% 0)', offset:1 }
+    ];
+  }
+
+  function open(){
+    if (isOpen || busy) return;
+    busy = true;
+    const b = layoutFlyer();
+    flyer.style.display = 'block';
+    overlay.classList.add('open');
+    document.body.classList.add('opened');
+    const anim = flyer.animate(frames(b), { duration: reduce ? 200 : 1500, fill:'both' });
+    anim.onfinish = () => {
+      isOpen = true; busy = false;
+      caption.style.display = 'flex';
+      requestAnimationFrame(() => caption.classList.add('show'));
+      closeBtn.focus({preventScroll:true});
+      if (!reduce) confetti();
+    };
+  }
+
+  function close(){
+    if (!isOpen || busy) return;
+    busy = true;
+    caption.classList.remove('show');
+    overlay.classList.remove('open');
+    const b = layoutFlyer();
+    const anim = flyer.animate(frames(b), { duration: reduce ? 200 : 1100, direction:'reverse', fill:'both' });
+    anim.onfinish = () => {
+      flyer.style.display = 'none';
+      caption.style.display = 'none';
+      document.body.classList.remove('opened');
+      isOpen = false; busy = false;
+      anim.cancel();
+      spot.focus({preventScroll:true});
+    };
+  }
+
+  spot.addEventListener('click', open);
+  closeBtn.addEventListener('click', close);
+  overlay.addEventListener('click', close);
+  addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  addEventListener('resize', () => {
+    if (isOpen){ flyer.getAnimations().forEach(a => a.cancel()); layoutFlyer(); }
+  });
+
+  /* ----- konfetti ----- */
+  const cc = $('confetti'), cx = cc.getContext('2d');
+  function sizeCanvas(c){ c.width = innerWidth * devicePixelRatio; c.height = innerHeight * devicePixelRatio; }
+  function confetti(){
+    sizeCanvas(cc);
+    const colors = ['#ffd36b','#e04848','#3aa86b','#5aa7e8','#ffffff','#f08ad0'];
+    const dpr = devicePixelRatio;
+    const parts = Array.from({length:150}, () => ({
+      x: innerWidth/2 + (Math.random()-.5)*innerWidth*0.3,
+      y: innerHeight*0.45,
+      vx:(Math.random()-.5)*14, vy:-Math.random()*14-4,
+      w:6+Math.random()*7, h:4+Math.random()*6,
+      rot:Math.random()*6.28, vr:(Math.random()-.5)*.35,
+      c:colors[(Math.random()*colors.length)|0]
+    }));
+    let t0 = performance.now();
+    (function frame(t){
+      cx.clearRect(0,0,cc.width,cc.height);
+      let alive = false;
+      for (const p of parts){
+        p.vy += .28; p.vx *= .992; p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+        if (p.y < innerHeight + 30) alive = true;
+        cx.save(); cx.translate(p.x*dpr, p.y*dpr); cx.rotate(p.rot);
+        cx.fillStyle = p.c; cx.fillRect(-p.w/2*dpr, -p.h/2*dpr, p.w*dpr, p.h*dpr); cx.restore();
+      }
+      if (alive && t - t0 < 6000) requestAnimationFrame(frame);
+      else cx.clearRect(0,0,cc.width,cc.height);
+    })(t0);
+  }
+
+  /* ----- śnieg w tle ----- */
+  if (!reduce){
+    const sc = $('snow'), sx = sc.getContext('2d');
+    let flakes = [];
+    function initSnow(){
+      sizeCanvas(sc);
+      flakes = Array.from({length: Math.round(innerWidth/14)}, () => ({
+        x:Math.random()*innerWidth, y:Math.random()*innerHeight,
+        r:1+Math.random()*2.6, v:.4+Math.random()*1.1, d:Math.random()*6.28
+      }));
+    }
+    initSnow(); addEventListener('resize', initSnow);
+    (function tick(){
+      sx.clearRect(0,0,sc.width,sc.height);
+      sx.fillStyle = 'rgba(255,255,255,.75)';
+      const dpr = devicePixelRatio;
+      for (const f of flakes){
+        f.y += f.v; f.d += .01; f.x += Math.sin(f.d)*.5;
+        if (f.y > innerHeight + 5){ f.y = -5; f.x = Math.random()*innerWidth; }
+        sx.beginPath(); sx.arc(f.x*dpr, f.y*dpr, f.r*dpr, 0, 6.283); sx.fill();
+      }
+      requestAnimationFrame(tick);
+    })();
+  }
+})();
+</script>
+</body>
+</html>
